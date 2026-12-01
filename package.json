@@ -22,8 +22,9 @@
     "@vue/test-utils": "^2.6.0",
     "@vue/tsconfig": "^0.9.1",
     "jsdom": "^31.0.1",
+    "test": "^3.3.0",
     "typescript": "~6.0.2",
-    "vite": "^8.2.2",
+    "vite": "^8.4.0",
     "vitest": "^5.1.1",
     "vue-tsc": "^3.3.11"
   }
