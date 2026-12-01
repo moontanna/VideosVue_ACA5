@@ -67,6 +67,12 @@ function openVideo() {
   }
 }
 
+function openRecommendedVideo(videoId: number) {
+  router.push({ name: 'videocard', params: { id: videoId } }).then(() => {
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  })
+}
+
 function useFallbackImage(event: Event) {
   const image = event.target as HTMLImageElement
   if (image.src.endsWith('/logoPI_TW.png')) return
@@ -118,6 +124,7 @@ onBeforeUnmount(() => {
 
     <section v-if="canWatch" class="player-section">
       <iframe
+        :key="selectedVideo.id"
         :src="embedUrl"
         :title="`Video de ${selectedVideo.titulo}`"
         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
@@ -162,6 +169,7 @@ onBeforeUnmount(() => {
           :key="video.id"
           class="recommendation-card"
           :to="{ name: 'videocard', params: { id: video.id } }"
+          @click="openRecommendedVideo(video.id)"
         >
           <div class="recommendation-thumbnail">
             <img
