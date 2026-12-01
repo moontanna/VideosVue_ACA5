@@ -178,9 +178,9 @@ code {
 }
 
 #app {
-  width: 1126px;
-  max-width: 100%;
-  margin: 0 auto;
+  width: 100%;
+  max-width: none;
+  margin: 0;
   text-align: center;
   min-height: 100svh;
   display: flex;
@@ -290,6 +290,72 @@ code {
   border-top: 1px solid var(--border);
   @media (max-width: 1024px) {
     height: 48px;
+  }
+}
+
+#app .login-required {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-height: 68px;
+  margin: 12px 0;
+  padding: 10px 16px;
+  color: #aaa4bb;
+  background: rgba(12, 12, 20, 0.92);
+  border: 1px solid rgba(113, 226, 255, 0.55);
+  border-radius: 4px;
+  box-shadow: inset 0 0 18px rgba(113, 226, 255, 0.025);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.45;
+  text-align: left;
+  text-transform: uppercase;
+  letter-spacing: 0.35px;
+}
+
+#app .login-required a {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  min-width: 170px;
+  min-height: 44px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 9px 18px;
+  color: #24101d;
+  background: #ff70ad;
+  border: 1px solid #ff70ad;
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+  text-decoration: none;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+  transition: border-color 0.2s, background 0.2s, transform 0.2s;
+}
+
+#app .login-required a:hover,
+#app .login-required a:focus-visible {
+  color: #24101d;
+  background: #ffb0cf;
+  border-color: #ffb0cf;
+  transform: translateY(-1px);
+}
+
+@media (max-width: 760px) {
+  #app .login-required {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  #app .login-required a {
+    width: 100%;
   }
 }
 
