@@ -1,85 +1,37 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { ref } from 'vue'
+import { useNavbar } from '../composables/useNavbar'
+import homeIcon from '../assets/home-icon.png'
+import eventsIcon from '../assets/events-icon.png'
+import membershipIcon from '../assets/membership-icon.png'
+import storeIcon from '../assets/store-icon.png'
 
-const route = useRoute()
-const router = useRouter()
-const searchText = ref(typeof route.query.q === 'string' ? route.query.q : '')
-const menuOpen = ref(false)
-const profileMenuOpen = ref(false)
-const isLoggedIn = ref(false)
-const profileName = ref('Iniciar sesión')
+const {
+  closeProfileMenu,
+  creators,
+  creatorPhotos,
+  isLoggedIn,
+  logout,
+  membershipCount,
+  menuOpen,
+  profileMenuOpen,
+  profileName,
+  route,
+  search,
+  searchText,
+} = useNavbar()
 
-function updateProfileName() {
-  isLoggedIn.value = localStorage.getItem('cuenta-iniciada') === 'true'
-  const savedData = localStorage.getItem('datos-cuenta')
+const showAllCreators = ref(false)
 
-  if (!isLoggedIn.value || !savedData) {
-    profileName.value = 'Iniciar sesión'
-    return
-  }
-
-  try {
-    const data = JSON.parse(savedData) as { nombre?: string }
-    profileName.value = data.nombre?.trim() || 'Iniciar sesión'
-  } catch {
-    profileName.value = 'Iniciar sesión'
-  }
+function toggleCreators() {
+  showAllCreators.value = !showAllCreators.value
 }
-
-watch(
-  () => route.query.q,
-  (query) => {
-    searchText.value = typeof query === 'string' ? query : ''
-  },
-)
-
-function search() {
-  const query = searchText.value.trim()
-  menuOpen.value = false
-  router.push({
-    name: 'home',
-    query: query ? { q: query } : {},
-  })
-}
-
-function closeProfileMenu() {
-  profileMenuOpen.value = false
-}
-
-function handleDocumentClick(event: MouseEvent) {
-  const target = event.target as HTMLElement
-
-  if (!target.closest('.profile-menu')) {
-    closeProfileMenu()
-  }
-}
-
-function handleKeydown(event: KeyboardEvent) {
-  if (event.key === 'Escape') {
-    closeProfileMenu()
-  }
-}
-
-onMounted(() => {
-  updateProfileName()
-  document.addEventListener('click', handleDocumentClick)
-  document.addEventListener('keydown', handleKeydown)
-  window.addEventListener('cuenta-actualizada', updateProfileName)
-})
-
-onBeforeUnmount(() => {
-  document.removeEventListener('click', handleDocumentClick)
-  document.removeEventListener('keydown', handleKeydown)
-  window.removeEventListener('cuenta-actualizada', updateProfileName)
-})
-
 </script>
 
 <template>
   <header class="navbar">
     <RouterLink class="brand" :to="{ name: 'home' }" aria-label="pagina, inicio">
-      <img class="brand-logo" src="/logoPI_TW.png" alt="Logo de Juegos">
+      <img class="brand-logo" src="/orbital-logo.png" alt="Logo de Orbital">
       <span class="brand-name">Orbital</span>
     </RouterLink>
 
@@ -114,6 +66,17 @@ onBeforeUnmount(() => {
 
       <nav aria-label="Navegación principal">
         <div class="profile-menu" @click.stop>
+          <div class="profile-details">
+            <strong class="profile-name">{{ profileName }}</strong>
+            <span class="membership-count">
+              <img
+                src="https://imgs.search.brave.com/A73BV-pYQycPcqZ5zQdN-PjvCA1rirBh9b3nY-xbOQg/rs:fit:860:0:0:0/g:ce/aHR0cHM6Ly9jZG4t/aWNvbnMtcG5nLmZs/YXRpY29uLmNvbS8x/MjgvOTQwNi85NDA2/MTg1LnBuZw"
+                alt=""
+                aria-hidden="true"
+              >
+              <span>{{ membershipCount }} {{ membershipCount === 1 ? 'membresía comprada' : 'membresías' }}</span>
+            </span>
+          </div>
           <button
             class="profile-trigger"
             type="button"
@@ -152,6 +115,13 @@ onBeforeUnmount(() => {
                 </svg>
                 <span>Iniciar sesión</span>
               </RouterLink>
+              <button v-else class="profile-link profile-logout" type="button" @click="logout">
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M10 17l5-5-5-5m5 5H3" />
+                  <path d="M12 4h5a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-5" />
+                </svg>
+                <span>Cerrar sesión</span>
+              </button>
             </nav>
           </div>
         </div>
@@ -164,20 +134,47 @@ onBeforeUnmount(() => {
     <nav aria-label="Navegación principal">
       <RouterLink class="sidebar-link" :to="{ name: 'home' }" @click="menuOpen = false">
         Inicio
-        <img src="https://imgs.search.brave.com/TtOgAKxJQT2KnUK9vbA59Rzvh_50FmUxZdY8lC3fyt0/rs:fit:860:0:0:0/g:ce/aHR0cHM6Ly9zdGF0/aWMudmVjdGVlenku/Y29tL3N5c3RlbS9y/ZXNvdXJjZXMvdGh1/bWJuYWlscy8wNDYv/ODQxLzgzMC9zbWFs/bC9ob21lLWljb24t/dHJhbnNwYXJlbnQt/ZnJlZS1wbmcucG5n">
+        <img class="sidebar-icon" :src="homeIcon" alt="" aria-hidden="true">
       </RouterLink>
       <RouterLink class="sidebar-link" :to="{ name: 'eventos' }" @click="menuOpen = false">
         Eventos
-        <img src="https://imgs.search.brave.com/NQFKs3KGw4PHFrRKE_rcQ1YP1uYXBMGmABLeKuztBUU/rs:fit:500:0:1:0/g:ce/aHR0cHM6Ly9jZG4t/aWNvbnMtcG5nLm1h/Z25pZmljLmNvbS8y/NTYvMTc0NTAvMTc0/NTAyNTcucG5nP3Nl/bXQ9YWlzX3doaXRl/X2xhYmVs">
+        <img class="sidebar-icon" :src="eventsIcon" alt="" aria-hidden="true">
       </RouterLink>
       <RouterLink class="sidebar-link" :to="{ name: 'membresia' }" @click="menuOpen = false">
         Membresías
-        <img src="https://imgs.search.brave.com/A73BV-pYQycPcqZ5zQdN-PjvCA1rirBh9b3nY-xbOQg/rs:fit:860:0:0:0/g:ce/aHR0cHM6Ly9jZG4t/aWNvbnMtcG5nLmZs/YXRpY29uLmNvbS8x/MjgvOTQwNi85NDA2/MTg1LnBuZw" alt="Membresía" />
+        <img class="sidebar-icon" :src="membershipIcon" alt="" aria-hidden="true">
       </RouterLink>
       <RouterLink class="sidebar-link" :to="{ name: 'tienda' }" @click="menuOpen = false">
         Tienda
-        <img src="https://imgs.search.brave.com/00UQUaPriu9aHwJZjTRPQc7_xWvttGhD2IKbmFjPf4I/rs:fit:860:0:0:0/g:ce/aHR0cHM6Ly9jZG4u/aWNvbnNjb3V0LmNv/bS9pY29uL2ZyZWUv/cG5nLTI1Ni9mcmVl/LXN0b3JlLWljb24t/c3ZnLWRvd25sb2Fk/LXBuZy0xNzcyNDU3/LnBuZz9mPXdlYnAm/dz0xMjg" alt="Tienda" />
+        <img class="sidebar-icon" :src="storeIcon" alt="" aria-hidden="true">
       </RouterLink>
+      <div class="sidebar-divider" aria-hidden="true"></div>
+      <button
+        class="subscription-link"
+        type="button"
+        :aria-expanded="showAllCreators"
+        aria-controls="creator-list"
+        @click="toggleCreators"
+      >
+        <span>Creadores</span>
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="m9 5 7 7-7 7" />
+        </svg>
+      </button>
+      <div id="creator-list" class="creator-list" aria-label="Canales de creadores">
+        <RouterLink
+          v-for="creator in (showAllCreators ? creators : creators.slice(0, 4))"
+          :key="creator"
+          class="creator-link"
+          :class="{ 'is-selected': route.query.creator === creator }"
+          :to="{ name: 'home', query: { creator } }"
+          :aria-current="route.query.creator === creator ? 'page' : undefined"
+          @click="menuOpen = false"
+        >
+          <img :src="creatorPhotos[creator] || '/logoPI_TW.png'" :alt="`Foto de ${creator}`" loading="lazy">
+          <span>{{ creator }}</span>
+        </RouterLink>
+      </div>
     </nav>
   </aside>
   <button
@@ -198,10 +195,10 @@ onBeforeUnmount(() => {
   width: 100vw;
   box-sizing: border-box;
   margin-left: calc(50% - 50vw);
-  grid-template-columns: 1fr minmax(180px, 440px) 1fr;
+  grid-template-columns: 1fr minmax(180px, 560px) 1fr;
   align-items: center;
   gap: 24px;
-  min-height: 68px;
+  min-height: 84px;
   padding: 0 24px;
   color: #f5f4fb;
   background: #11111a;
@@ -211,13 +208,15 @@ onBeforeUnmount(() => {
 
 .sidebar {
   position: fixed;
-  top: 68px;
+  top: 84px;
   left: 0;
   z-index: 9;
   width: 240px;
-  min-height: calc(100vh - 68px);
+  height: calc(100vh - 84px);
+  min-height: 0;
   box-sizing: border-box;
   padding: 24px 14px;
+  overflow: hidden;
   background: #11111a;
   border-right: 1px solid rgba(102, 222, 255, 0.24);
   box-shadow: 4px 0 20px rgba(7, 8, 20, 0.24);
@@ -229,7 +228,9 @@ onBeforeUnmount(() => {
 
 .sidebar nav {
   display: flex;
+  height: 100%;
   flex-direction: column;
+  min-height: 0;
   gap: 8px;
 }
 
@@ -237,6 +238,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 12px;
+  flex: 0 0 auto;
   min-height: 60px;
   padding: 12px 16px;
   color: #e5e3ef;
@@ -248,15 +250,110 @@ onBeforeUnmount(() => {
   transition: background-color 150ms ease, color 150ms ease;
 }
 
-.sidebar-link img {
-  width: 40px;
-  height: 40px;
-  flex: 0 0 40px;
+.sidebar-icon {
+  order: -1;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
   object-fit: contain;
 }
 
 .sidebar-link:hover,
 .sidebar-link.router-link-active {
+  color: #3f3f46;
+  background: #71e2ff;
+}
+
+.sidebar-link:hover .sidebar-icon,
+.sidebar-link.router-link-active .sidebar-icon {
+  filter: grayscale(1) brightness(0.32);
+}
+.sidebar-divider {
+  flex: 0 0 1px;
+  height: 1px;
+  margin: 8px 0;
+  background: #71e2ff;
+  box-shadow: 0 0 8px rgba(113, 226, 255, 0.35);
+}
+
+.subscription-link {
+  display: flex;
+  width: 100%;
+  flex: 0 0 50px;
+  min-height: 50px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 14px;
+  color: #f1eff7;
+  background: #29292d;
+  border: 0;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 700;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.subscription-link:hover,
+.subscription-link.router-link-active {
+  color: #3f3f46;
+  background: #71e2ff;
+}
+
+.subscription-link svg {
+  width: 18px;
+  height: 18px;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+  transition: transform 150ms ease;
+}
+
+.subscription-link[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+
+.creator-list {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+  gap: 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.creator-link {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 10px;
+  overflow: hidden;
+  color: #e5e3ef;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 650;
+  text-align: left;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.creator-link img {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  object-fit: cover;
+  border-radius: 50%;
+}
+
+.creator-link:hover,
+.creator-link.is-selected {
   color: #11111a;
   background: #71e2ff;
 }
@@ -272,8 +369,8 @@ onBeforeUnmount(() => {
 }
 
 .brand-logo {
-  width: 48px;
-  height: 48px;
+  width: 100px;
+  height: 68px;
   object-fit: contain;
 }
 
@@ -370,12 +467,16 @@ onBeforeUnmount(() => {
 
 .profile-menu {
 position: relative;
+display: flex;
+align-items: center;
+gap: 10px;
 }
 
 .profile-trigger {
 display: grid;
 width: 40px;
 height: 40px;
+flex: 0 0 40px;
 place-items: center;
 padding: 0;
 color: #f5f4fb;
@@ -400,6 +501,38 @@ place-items: center;
 color: currentColor;
 background: transparent;
 border-radius: 50%;
+}
+
+.profile-details {
+display: grid;
+min-width: 0;
+gap: 2px;
+}
+
+.profile-name {
+overflow: hidden;
+max-width: 150px;
+font-size: 13px;
+line-height: 1.2;
+text-overflow: ellipsis;
+white-space: nowrap;
+}
+
+.membership-count {
+display: flex;
+align-items: center;
+gap: 5px;
+color: #f0dcf8;
+font-size: 11px;
+line-height: 1.2;
+white-space: nowrap;
+}
+
+.membership-count img {
+width: 16px;
+height: 16px;
+flex: 0 0 16px;
+object-fit: contain;
 }
 
 .profile-avatar svg {
@@ -474,6 +607,15 @@ text-decoration: none;
 transition: background-color 150ms ease, color 150ms ease;
 }
 
+.profile-logout {
+width: 100%;
+border: 0;
+background: transparent;
+font: inherit;
+text-align: left;
+cursor: pointer;
+}
+
 .profile-link:hover,
 .profile-link.router-link-active {
 color: #fff;
@@ -513,16 +655,20 @@ outline-offset: 2px;
   }
 
   .sidebar {
-    top: 128px;
+    top: 140px;
     width: min(260px, 85vw);
-    min-height: calc(100vh - 128px);
+    height: calc(100vh - 140px);
     transform: translateX(-100%);
     transition: transform 150ms ease;
   }
 
+  .subscription-link[aria-expanded='true'] svg {
+    transform: rotate(90deg);
+  }
+
   .sidebar-backdrop {
     position: fixed;
-    inset: 128px 0 0;
+    inset: 140px 0 0;
     z-index: 8;
     display: block;
     padding: 0;
@@ -539,8 +685,8 @@ outline-offset: 2px;
   }
 
   .brand-logo {
-    width: 42px;
-    height: 42px;
+    width: 76px;
+    height: 56px;
   }
 
   .menu-toggle {
@@ -594,6 +740,21 @@ outline-offset: 2px;
 
   .profile-menu {
     align-self: flex-start;
+  }
+
+  .profile-trigger {
+    width: 36px;
+    height: 36px;
+    flex-basis: 36px;
+  }
+
+  .profile-avatar {
+    width: 28px;
+    height: 28px;
+  }
+
+  .profile-name {
+    max-width: 105px;
   }
 
   .profile-dropdown {
