@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { videos } from '../data/games.ts'
+import { creatorPhotos, videos } from '../data/games.ts'
+import { getCurrentAccount } from '../data/accounts'
+import { readActiveMemberships } from '../data/memberships'
+import { PERMISSION_KEYS } from '../data/permissions'
 
 const props = defineProps<{
   video?: (typeof videos)[number]
@@ -10,11 +13,32 @@ const props = defineProps<{
 const route = useRoute()
 const router = useRouter()
 const isDetail = computed(() => route.name === 'videocard')
+const currentAccount = ref(getCurrentAccount())
 const activeMemberships = ref(readMemberships())
+
+function formatCount(count: number | undefined): string {
+  return new Intl.NumberFormat('es-MX', {
+    notation: 'compact',
+    maximumFractionDigits: 1,
+  }).format(count ?? 0)
+}
 
 const selectedVideo = computed(() => {
   if (props.video) return props.video
   return videos.find((video) => video.id === Number(route.params.id))
+})
+
+const channelPhoto = computed(() =>
+  props.video ? creatorPhotos[props.video.creador] : undefined,
+)
+
+const recommendedVideos = computed(() => {
+  const currentVideo = selectedVideo.value
+  if (!currentVideo) return []
+
+  return videos
+    .filter((video) => video.creador === currentVideo.creador && video.id !== currentVideo.id)
+    .slice(0, 3)
 })
 
 // Se usa directamente el link (que ya viene preparado en formato embed)
@@ -22,22 +46,19 @@ const embedUrl = computed(() => selectedVideo.value?.link ?? '')
 const canWatch = computed(
   () =>
     !selectedVideo.value?.soloMembresia ||
-    activeMemberships.value.includes(selectedVideo.value.creador),
+    Boolean(
+      currentAccount.value?.permissions.includes(PERMISSION_KEYS.membersOnlyContent) &&
+      activeMemberships.value.includes(selectedVideo.value.creador),
+    ),
 )
 
 function updateMembership() {
+  currentAccount.value = getCurrentAccount()
   activeMemberships.value = readMemberships()
 }
 
 function readMemberships(): string[] {
-  try {
-    const savedMemberships = JSON.parse(localStorage.getItem('membresias-activas') ?? '[]')
-    return Array.isArray(savedMemberships)
-      ? savedMemberships.filter((creator): creator is string => typeof creator === 'string')
-      : []
-  } catch {
-    return []
-  }
+  return currentAccount.value ? readActiveMemberships(currentAccount.value.email) : []
 }
 
 function openVideo() {
@@ -52,8 +73,14 @@ function useFallbackImage(event: Event) {
   image.src = '/logoPI_TW.png'
 }
 
-onMounted(() => window.addEventListener('membresia-actualizada', updateMembership))
-onBeforeUnmount(() => window.removeEventListener('membresia-actualizada', updateMembership))
+onMounted(() => {
+  window.addEventListener('cuenta-actualizada', updateMembership)
+  window.addEventListener('membresia-actualizada', updateMembership)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('cuenta-actualizada', updateMembership)
+  window.removeEventListener('membresia-actualizada', updateMembership)
+})
 </script>
 
 <template>
@@ -71,10 +98,14 @@ onBeforeUnmount(() => window.removeEventListener('membresia-actualizada', update
 
     <div class="info-container">
       <div class="channel-avatar">
-        <img :src="video?.img" :alt="video?.creador" @error="useFallbackImage" />
+        <img :src="channelPhoto" :alt="video?.creador" @error="useFallbackImage" />
       </div>
       <div class="meta-info">
         <h3>{{ video?.titulo }}</h3>
+        <p class="video-stats">
+          <span><span aria-hidden="true">◉</span> {{ formatCount(video?.views) }} vistas</span>
+          <span><span aria-hidden="true">♥</span> {{ formatCount(video?.likes) }}</span>
+        </p>
         <p class="creator-name">{{ video?.creador }}</p>
       </div>
     </div>
@@ -99,6 +130,55 @@ onBeforeUnmount(() => window.removeEventListener('membresia-actualizada', update
       <p>Activa tu membresía para poder reproducir este contenido.</p>
       <RouterLink :to="{ name: 'membresia' }">Ver membresías</RouterLink>
     </section>
+
+    <div class="video-detail-stats" aria-label="Estadísticas del video">
+      <span class="video-detail-stat">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z" />
+          <circle cx="12" cy="12" r="2.5" />
+        </svg>
+        <strong>{{ formatCount(selectedVideo.views) }}</strong>
+        <span>vistas</span>
+      </span>
+      <span class="video-detail-stat">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M20.8 8.8c0 5-8.8 11-8.8 11s-8.8-6-8.8-11a4.7 4.7 0 0 1 8.8-2.2 4.7 4.7 0 0 1 8.8 2.2Z" />
+        </svg>
+        <strong>{{ formatCount(selectedVideo.likes) }}</strong>
+        <span>me gusta</span>
+      </span>
+    </div>
+
+    <section v-if="recommendedVideos.length" class="recommendations">
+      <header class="recommendations-heading">
+        <div>
+          <p class="recommendations-eyebrow">MÁS PARA VER</p>
+          <h2>Más videos de {{ selectedVideo.creador }}</h2>
+        </div>
+      </header>
+      <div class="recommendations-grid">
+        <RouterLink
+          v-for="video in recommendedVideos"
+          :key="video.id"
+          class="recommendation-card"
+          :to="{ name: 'videocard', params: { id: video.id } }"
+        >
+          <div class="recommendation-thumbnail">
+            <img
+              :src="video.img"
+              :alt="`Miniatura de ${video.titulo}`"
+              loading="lazy"
+              @error="useFallbackImage"
+            />
+            <span class="recommendation-play" aria-hidden="true">▶</span>
+          </div>
+          <div class="recommendation-info">
+            <h3>{{ video.titulo }}</h3>
+            <p>{{ video.creador }} · {{ video.categoria }}</p>
+          </div>
+        </RouterLink>
+      </div>
+    </section>
   </main>
 
   <!-- Vista de Error: Video no encontrado -->
@@ -118,6 +198,7 @@ onBeforeUnmount(() => window.removeEventListener('membresia-actualizada', update
   transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
   display: flex;
   flex-direction: column;
+  height: 100%;
 }
 
 .card:hover {
@@ -188,6 +269,7 @@ onBeforeUnmount(() => window.removeEventListener('membresia-actualizada', update
 .info-container {
   display: flex;
   gap: 12px;
+  min-height: 120px;
   padding: 12px;
   background: #1a1625;
 }
@@ -212,6 +294,8 @@ onBeforeUnmount(() => window.removeEventListener('membresia-actualizada', update
   display: flex;
   flex-direction: column;
   justify-content: center;
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
 }
 
@@ -223,6 +307,7 @@ onBeforeUnmount(() => window.removeEventListener('membresia-actualizada', update
   font-weight: 600;
   line-height: 1.3;
   display: -webkit-box;
+  min-height: 2.6em;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
@@ -232,6 +317,18 @@ onBeforeUnmount(() => window.removeEventListener('membresia-actualizada', update
   margin: 0;
   color: #a09cb0;
   font-size: 12px;
+}
+
+.video-stats {
+  display: grid;
+  gap: 2px;
+  margin: 2px 0;
+  color: #cbc9d7;
+  font-size: 11px;
+}
+
+.video-stats span span {
+  color: #71e2ff;
 }
 
 .video-page {
@@ -250,6 +347,40 @@ onBeforeUnmount(() => window.removeEventListener('membresia-actualizada', update
 .player-section a,
 .membership-message a {
   color: #71e2ff;
+}
+
+.video-detail-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.video-detail-stat {
+  display: inline-flex;
+  min-height: 42px;
+  align-items: center;
+  gap: 7px;
+  padding: 0 14px;
+  color: #cbc9d7;
+  background: #1a1625;
+  border: 1px solid #2e2640;
+  border-radius: 10px;
+  font-size: 13px;
+}
+
+.video-detail-stat svg {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  stroke: #71e2ff;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.video-detail-stat strong {
+  color: #f5f4fb;
 }
 
 .player-section {
@@ -278,9 +409,115 @@ iframe {
   font-size: var(--heading-lg, 1.5rem);
 }
 
+.recommendations {
+  margin-top: 38px;
+}
+
+.recommendations-heading {
+  margin-bottom: 16px;
+}
+
+.recommendations-eyebrow {
+  margin: 0 0 5px;
+  color: #71e2ff;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.6px;
+}
+
+.recommendations-heading h2 {
+  margin: 0;
+  color: #f5f4fb;
+  font-size: 21px;
+}
+
+.recommendations-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.recommendation-card {
+  overflow: hidden;
+  color: inherit;
+  background: #1a1625;
+  border: 1px solid #2e2640;
+  border-radius: 12px;
+  text-align: left;
+  text-decoration: none;
+  transition: transform 0.2s ease, border-color 0.2s ease;
+}
+
+.recommendation-card:hover {
+  transform: translateY(-3px);
+  border-color: #71e2ff;
+}
+
+.recommendation-thumbnail {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: #110e17;
+}
+
+.recommendation-thumbnail img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.recommendation-play {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #71e2ff;
+  background: rgba(18, 16, 25, 0.22);
+  font-size: 28px;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.recommendation-card:hover .recommendation-play,
+.recommendation-card:focus-visible .recommendation-play {
+  opacity: 1;
+}
+
+.recommendation-info {
+  padding: 12px;
+}
+
+.recommendation-info h3 {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 0;
+  color: #f5f4fb;
+  font-size: 14px;
+  line-height: 1.35;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.recommendation-info p {
+  margin: 7px 0 0;
+  color: #a09cb0;
+  font-size: 12px;
+}
+
 @media (max-width: 600px) {
   .video-page {
     width: min(100% - 28px, 1000px);
+  }
+
+  .recommendations-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (min-width: 601px) and (max-width: 820px) {
+  .recommendations-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 </style>
