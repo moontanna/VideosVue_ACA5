@@ -15,6 +15,14 @@ function renderEvents(canManageEvents = true) {
       stubs: {
         VCalendar: true,
         RouterLink: { template: '<a><slot /></a>' },
+        'v-icon': true,
+        'v-dialog': true,
+        'v-card': true,
+        'v-card-title': true,
+        'v-card-text': true,
+        'v-card-actions': true,
+        'v-btn': true,
+        'v-spacer': true,
       },
     },
   })
