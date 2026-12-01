@@ -1,26 +1,100 @@
 <script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import NavBar from './components/navBar.vue'
-import { RouterView } from 'vue-router'
+import Footer from './components/Footer.vue'
+import { RouterView, useRoute } from 'vue-router'
+import { getCurrentAccount } from './data/accounts'
+import { hasPermission, PERMISSION_KEYS } from './data/permissions'
+
+const route = useRoute()
+const canManageEvents = ref(false)
+
+function updateEventPermissions() {
+  canManageEvents.value = hasPermission(
+    getCurrentAccount()?.permissions,
+    PERMISSION_KEYS.manageEvents,
+  )
+}
+
+const routeViewProps = computed(() =>
+  route.name === 'eventos' ? { canManageEvents: canManageEvents.value } : {},
+)
+
+onMounted(() => {
+  updateEventPermissions()
+  window.addEventListener('cuenta-actualizada', updateEventPermissions)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('cuenta-actualizada', updateEventPermissions)
+})
 </script>
 
 <template>
-  <NavBar />
-  <div class="content-shell">
-    <RouterView />
+  <div class="app-shell" :class="{ 'support-layout': route.name === 'soporte' }">
+    <NavBar />
+    <div
+      class="content-shell"
+      :class="{
+        'account-route': route.name === 'cuenta',
+        'support-route': route.name === 'soporte',
+      }"
+    >
+      <RouterView v-slot="{ Component }">
+        <component :is="Component" v-bind="routeViewProps" />
+      </RouterView>
+      <Footer />
+    </div>
+    <RouterLink
+      class="floating-support"
+      :to="{ name: 'soporte' }"
+      aria-label="Abrir soporte"
+      title="Soporte"
+    >
+      ?
+    </RouterLink>
   </div>
-  <RouterLink
-    class="floating-support"
-    :to="{ name: 'soporte' }"
-    aria-label="Abrir soporte"
-    title="Soporte"
-  >
-    ?
-  </RouterLink>
 </template>
 
 <style scoped>
+.app-shell {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 100svh;
+}
+
+.app-shell.support-layout {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100svh;
+  min-height: 0;
+  overflow: hidden;
+}
+
 .content-shell {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
   min-width: 0;
+}
+
+.content-shell.account-route {
+  flex: 0 1 auto;
+}
+
+.content-shell.support-route {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.account-route :deep(.site-footer) {
+  margin-top: 0;
+}
+
+.support-route :deep(.site-footer) {
+  display: none;
 }
 
 @media (min-width: 681px) {
@@ -30,7 +104,8 @@ import { RouterView } from 'vue-router'
   }
 
   .content-shell :deep(.feed) {
-    width: min(calc(100% - 48px), 1440px);
+    width: calc(100% - 50px);
+    max-width: none;
     margin: 0 auto;
   }
 
