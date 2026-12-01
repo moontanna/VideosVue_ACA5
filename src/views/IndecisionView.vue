@@ -71,7 +71,10 @@ const onMessage = (text: string) => {
 <style scoped>
 .discord-app {
   display: flex;
-  min-height: calc(100vh - 68px);
+  min-height: 0;
+  height: 100%;
+  flex: 1;
+  overflow: hidden;
   color: #dbdee1;
   background: #313338;
   font-family: var(--sans);
@@ -81,19 +84,21 @@ const onMessage = (text: string) => {
 .welcome-avatar {
   position: relative;
   display: grid;
-  width: 34px;
-  height: 34px;
-  flex: 0 0 34px;
+  width: 64px;
+  height: 64px;
+  flex: 0 0 64px;
   place-items: center;
   color: white;
   background: #5865f2;
   border-radius: 50%;
+  font-size: 26px;
   font-weight: 700;
 }
 
 .chat-panel {
   display: flex;
   min-width: 0;
+  min-height: 0;
   flex: 1;
   flex-direction: column;
 }
@@ -130,13 +135,8 @@ const onMessage = (text: string) => {
 }
 
 .chat-welcome {
+  flex: 0 0 auto;
   padding: 30px 20px 12px;
-}
-
-.welcome-avatar {
-  width: 64px;
-  height: 64px;
-  font-size: 26px;
 }
 
 .chat-welcome h1 {

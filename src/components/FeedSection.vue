@@ -1,16 +1,23 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import CategoryBar from './CategoryBar.vue'
 import Videocard from './Videocard.vue'
-import { videos } from '../data/games'
+import { creators, videos } from '../data/games'
 
 const route = useRoute()
 const selectedCategory = ref('Todas')
-const activeMemberships = ref(readMemberships())
+const selectedCreator = computed(() => {
+  const creator = route.query.creator
+  return typeof creator === 'string' && creators.includes(creator) ? creator : ''
+})
 const searchQuery = computed(() => {
   const query = route.query.q
   return typeof query === 'string' ? query.trim().toLowerCase() : ''
+})
+
+watch(selectedCreator, () => {
+  selectedCategory.value = 'Todas'
 })
 
 const categories = computed(() =>
@@ -19,16 +26,21 @@ const categories = computed(() =>
 
 const visibleVideos = computed(() => {
   const filteredVideos = videos.filter((video) => {
+    const matchesCreator = !selectedCreator.value || video.creador === selectedCreator.value
     const matchesCategory =
       selectedCategory.value === 'Todas' || video.categoria === selectedCategory.value
     const searchableText = [video.titulo, video.creador, video.juego, video.categoria]
       .join(' ')
       .toLowerCase()
 
-    return matchesCategory && (!searchQuery.value || searchableText.includes(searchQuery.value))
+    return (
+      matchesCreator &&
+      matchesCategory &&
+      (!searchQuery.value || searchableText.includes(searchQuery.value))
+    )
   })
 
-  if (searchQuery.value || selectedCategory.value !== 'Todas') {
+  if (selectedCreator.value || searchQuery.value || selectedCategory.value !== 'Todas') {
     return filteredVideos
   }
 
@@ -38,23 +50,6 @@ const visibleVideos = computed(() => {
   return shuffled.slice(0, mitad)
 })
 
-function readMemberships(): string[] {
-  try {
-    const savedMemberships = JSON.parse(localStorage.getItem('membresias-activas') ?? '[]')
-    return Array.isArray(savedMemberships)
-      ? savedMemberships.filter((creator): creator is string => typeof creator === 'string')
-      : []
-  } catch {
-    return []
-  }
-}
-
-function updateMembership() {
-  activeMemberships.value = readMemberships()
-}
-
-onMounted(() => window.addEventListener('membresia-actualizada', updateMembership))
-onBeforeUnmount(() => window.removeEventListener('membresia-actualizada', updateMembership))
 </script>
 
 <template>
@@ -68,6 +63,8 @@ onBeforeUnmount(() => window.removeEventListener('membresia-actualizada', update
           {{
             searchQuery
               ? `Resultados para "${searchQuery}"`
+              : selectedCreator
+                ? `Videos de ${selectedCreator}`
               : selectedCategory !== 'Todas'
                 ? selectedCategory
                 : 'Videos recomendados'
@@ -76,7 +73,11 @@ onBeforeUnmount(() => window.removeEventListener('membresia-actualizada', update
       </div>
     </header>
 
-    <section v-if="visibleVideos.length" class="video-grid" aria-label="Videos recomendados">
+    <section
+      v-if="visibleVideos.length"
+      class="video-grid"
+      :aria-label="selectedCreator ? `Videos de ${selectedCreator}` : 'Videos recomendados'"
+    >
       <Videocard v-for="video in visibleVideos" :key="video.id" :video="video" />
     </section>
     <p v-else class="empty-state">No encontramos videos que coincidan con tu búsqueda.</p>
@@ -85,7 +86,8 @@ onBeforeUnmount(() => window.removeEventListener('membresia-actualizada', update
 
 <style scoped>
 .feed {
-  width: min(calc(100% - 48px), 1440px);
+  width: calc(100% - 50px);
+  max-width: none;
   margin: 0 auto;
   padding: 28px 0 56px;
   text-align: left;
@@ -123,8 +125,8 @@ onBeforeUnmount(() => window.removeEventListener('membresia-actualizada', update
 
 .video-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
-  align-items: start;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: stretch;
   gap: 24px;
 }
 
@@ -139,7 +141,7 @@ onBeforeUnmount(() => window.removeEventListener('membresia-actualizada', update
 
 @media (max-width: 680px) {
   .feed {
-    width: min(100% - 28px, 1440px);
+    width: calc(100% - 50px);
     margin: 0 auto;
     padding-top: 24px;
   }
@@ -154,9 +156,9 @@ onBeforeUnmount(() => window.removeEventListener('membresia-actualizada', update
   }
 }
 
-@media (min-width: 681px) and (max-width: 980px) {
+@media (min-width: 681px) and (max-width: 1200px) {
   .video-grid {
-    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   }
 }
 </style>

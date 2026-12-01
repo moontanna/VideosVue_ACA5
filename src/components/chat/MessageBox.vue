@@ -56,9 +56,10 @@ const sendMessage = () => {
 <style scoped>
 .message-form {
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: 10px;
-  margin: 0 16px 20px;
+  margin: 0 16px 16px;
   padding: 0 12px;
   background: #383a40;
   border-radius: 8px;

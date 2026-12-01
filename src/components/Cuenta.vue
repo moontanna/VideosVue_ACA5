@@ -1,137 +1,192 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import {
+    getCurrentAccount,
+    loginAccount,
+    logoutAccount,
+    registerAccount,
+    type AccountProfile,
+} from '../data/accounts'
+import { getPurchaseHistory, type PurchaseRecord } from '../data/purchases'
 
-interface DatosCuenta {
-    nombre: string
-    apellido: string
-    fechaNacimiento: string
-    telefono: string
-    continente: string
-}
+type AccountFormData = Omit<AccountProfile, 'permissions'>
+type AccountMode = 'register' | 'login'
 
-const email = ref('')
+const emptyAccountForm = (): AccountFormData => ({
+    nombre: '',
+    email: '',
+})
+
+const loggedAccount = ref(getCurrentAccount())
+const isLoggedIn = computed(() => loggedAccount.value !== null)
+const accountMode = ref<AccountMode>('register')
+const datos = ref<AccountFormData>(emptyAccountForm())
+const email = ref(loggedAccount.value?.email ?? '')
 const password = ref('')
-const tieneCuenta = ref(Boolean(localStorage.getItem('cuenta-iniciada')))
-const datos = ref<DatosCuenta>(JSON.parse(localStorage.getItem('datos-cuenta') ?? '{"nombre":"","apellido":"","fechaNacimiento":"","telefono":"","continente":""}'))
-const diaNacimiento = ref('')
-const mesNacimiento = ref('')
-const anioNacimiento = ref('')
-const dias = Array.from({ length: 31 }, (_, index) => String(index + 1).padStart(2, '0'))
-const meses = [
-    ['01', 'Enero'], ['02', 'Febrero'], ['03', 'Marzo'], ['04', 'Abril'],
-    ['05', 'Mayo'], ['06', 'Junio'], ['07', 'Julio'], ['08', 'Agosto'],
-    ['09', 'Septiembre'], ['10', 'Octubre'], ['11', 'Noviembre'], ['12', 'Diciembre'],
-]
-const anios = Array.from({ length: 100 }, (_, index) => String(new Date().getFullYear() - index))
+const formError = ref('')
+const isSubmitting = ref(false)
+const purchaseHistory = ref<PurchaseRecord[]>([])
+const historyError = ref('')
+function updatePurchaseHistory() {
+    historyError.value = ''
+    if (!loggedAccount.value) {
+        purchaseHistory.value = []
+        return
+    }
 
-function actualizarFechaNacimiento() {
-    if (diaNacimiento.value && mesNacimiento.value && anioNacimiento.value) {
-        datos.value.fechaNacimiento = `${anioNacimiento.value}-${mesNacimiento.value}-${diaNacimiento.value}`
+    try {
+        purchaseHistory.value = getPurchaseHistory(loggedAccount.value.email)
+    } catch (error) {
+        console.error('No se pudo cargar el historial de compras.', error)
+        historyError.value = 'No se pudo cargar el historial de compras.'
     }
 }
 
-function iniciarSesion() {
-    actualizarFechaNacimiento()
+async function submitAccount() {
+    if (isSubmitting.value) return
+    isSubmitting.value = true
+    formError.value = ''
 
-    if (
-        !email.value.trim() ||
-        !password.value.trim() ||
-        !datos.value.nombre.trim() ||
-        !datos.value.apellido.trim() ||
-        !datos.value.fechaNacimiento ||
-        !datos.value.telefono.trim() ||
-        !datos.value.continente
-    ) return
+    try {
+        if (accountMode.value === 'register') {
+            const profile = await registerAccount({ ...datos.value, email: email.value }, password.value)
+            loggedAccount.value = profile
+            datos.value = { ...profile }
+        } else {
+            loggedAccount.value = await loginAccount(email.value, password.value)
+            datos.value = { ...loggedAccount.value }
+        }
 
-    localStorage.setItem('cuenta-iniciada', 'true')
-    localStorage.setItem('datos-cuenta', JSON.stringify(datos.value))
-    tieneCuenta.value = true
-    window.dispatchEvent(new Event('cuenta-actualizada'))
+        password.value = ''
+        updatePurchaseHistory()
+        window.dispatchEvent(new Event('cuenta-actualizada'))
+    } catch (error) {
+        console.error('No se pudo completar el acceso a la cuenta.', error)
+        formError.value = error instanceof Error ? error.message : 'No se pudo completar el acceso.'
+    } finally {
+        isSubmitting.value = false
+    }
+}
+
+function changeAccountMode(mode: AccountMode) {
+    accountMode.value = mode
+    formError.value = ''
 }
 
 function cerrarSesion() {
-    localStorage.removeItem('cuenta-iniciada')
-    tieneCuenta.value = false
+    logoutAccount()
+    loggedAccount.value = null
+    datos.value = emptyAccountForm()
     email.value = ''
     password.value = ''
-    localStorage.removeItem('datos-cuenta')
+    purchaseHistory.value = []
     window.dispatchEvent(new Event('cuenta-actualizada'))
 }
+
+function formatPrice(price: number): string {
+    return price.toLocaleString('es-MX', { style: 'currency', currency: 'MXN' })
+}
+
+function formatDate(date: string): string {
+    return new Intl.DateTimeFormat('es-MX', {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+    }).format(new Date(date))
+}
+
+onMounted(() => window.addEventListener('compras-actualizadas', updatePurchaseHistory))
+onBeforeUnmount(() => window.removeEventListener('compras-actualizadas', updatePurchaseHistory))
+
+updatePurchaseHistory()
 </script>
 
 <template>
     <main class="account-page">
-        <section v-if="!tieneCuenta" class="account-panel">
-            <p class="eyebrow">CUENTA</p>
-            <h1>Inicia sesión</h1>
-            <p class="intro">Accede a tu cuenta para continuar.</p>
+        <section v-if="!isLoggedIn" class="account-panel auth-panel">
+            <p class="eyebrow">CUENTA ORBITAL</p>
+            <h1>{{ accountMode === 'register' ? 'Crea tu cuenta' : 'Inicia sesión' }}</h1>
+            <p class="intro">
+                {{ accountMode === 'register' ? 'Regístrate con tu correo para guardar tus compras y eventos.' : 'Accede con el correo de tu cuenta.' }}
+            </p>
 
-            <form class="login-form" @submit.prevent="iniciarSesion">
-                <label for="nombre">Nombre</label>
-                <input id="nombre" v-model="datos.nombre" type="text" required autocomplete="given-name">
-
-                <label for="apellido">Apellido</label>
-                <input id="apellido" v-model="datos.apellido" type="text" required autocomplete="family-name">
-
-                <fieldset class="birth-date">
-                    <legend>Fecha de nacimiento</legend>
-                    <div class="birth-selects">
-                        <select v-model="diaNacimiento" aria-label="Día de nacimiento" required>
-                            <option disabled value="">Día</option>
-                            <option v-for="dia in dias" :key="dia" :value="dia">{{ dia }}</option>
-                        </select>
-                        <select v-model="mesNacimiento" aria-label="Mes de nacimiento" required>
-                            <option disabled value="">Mes</option>
-                            <option v-for="mes in meses" :key="mes[0]" :value="mes[0]">{{ mes[1] }}</option>
-                        </select>
-                        <select v-model="anioNacimiento" aria-label="Año de nacimiento" required>
-                            <option disabled value="">Año</option>
-                            <option v-for="anio in anios" :key="anio" :value="anio">{{ anio }}</option>
-                        </select>
-                    </div>
-                </fieldset>
-
-                <label for="telefono">Número de teléfono</label>
-                <input id="telefono" v-model="datos.telefono" type="tel" required autocomplete="tel">
-
-                <label for="continente">Continente</label>
-                <select id="continente" v-model="datos.continente" required>
-                    <option disabled value="">Selecciona tu continente</option>
-                    <option>África</option>
-                    <option>América</option>
-                    <option>Asia</option>
-                    <option>Europa</option>
-                    <option>Oceanía</option>
-                    <option>Antártida</option>
-                </select>
-
-                <label for="email">Correo electrónico</label>
-                <input id="email" v-model="email" type="email" required autocomplete="email">
-
-                <label for="password">Contraseña</label>
-                <input
-                    id="password"
-                    v-model="password"
-                    type="password"
-                    required
-                    autocomplete="current-password"
+            <div class="auth-modes" aria-label="Tipo de acceso">
+                <button
+                    type="button"
+                    :class="{ active: accountMode === 'register' }"
+                    :aria-pressed="accountMode === 'register'"
+                    @click="changeAccountMode('register')"
                 >
+                    Crear cuenta
+                </button>
+                <button
+                    type="button"
+                    :class="{ active: accountMode === 'login' }"
+                    :aria-pressed="accountMode === 'login'"
+                    @click="changeAccountMode('login')"
+                >
+                    Iniciar sesión
+                </button>
+            </div>
 
-                <button type="submit">Iniciar sesión</button>
+            <form class="login-form" @submit.prevent="submitAccount">
+                <template v-if="accountMode === 'register'">
+                    <div class="form-field">
+                        <label for="nombre">Nombre</label>
+                        <input id="nombre" v-model="datos.nombre" type="text" required autocomplete="given-name">
+                    </div>
+                </template>
+
+                <div class="form-field email-field">
+                    <label for="email">Correo electrónico</label>
+                    <input id="email" v-model="email" type="email" required autocomplete="email">
+                </div>
+
+                <div class="form-field password-field">
+                    <label for="password">Contraseña</label>
+                    <input
+                        id="password"
+                        v-model="password"
+                        type="password"
+                        required
+                        minlength="6"
+                        :autocomplete="accountMode === 'register' ? 'new-password' : 'current-password'"
+                    >
+                </div>
+
+                <p v-if="formError" class="form-error" role="alert">{{ formError }}</p>
+                <button type="submit" :disabled="isSubmitting">
+                    {{ isSubmitting ? 'Procesando...' : accountMode === 'register' ? 'Crear cuenta' : 'Iniciar sesión' }}
+                </button>
             </form>
         </section>
 
-        <section v-else class="account-panel">
-            <p class="eyebrow">CUENTA</p>
-            <h1>Bienvenido, {{ datos.nombre }}</h1>
-            <p class="intro">Has iniciado sesión correctamente.</p>
+        <section v-else-if="loggedAccount" class="account-panel account-panel-wide">
+            <p class="eyebrow">CUENTA ORBITAL</p>
+            <h1>Bienvenido, {{ loggedAccount.nombre }}</h1>
+            <p class="intro">Sesión iniciada con {{ loggedAccount.email }}.</p>
+
             <dl class="profile-data">
-                <div><dt>Apellido</dt><dd>{{ datos.apellido }}</dd></div>
-                <div><dt>Fecha de nacimiento</dt><dd>{{ datos.fechaNacimiento }}</dd></div>
-                <div><dt>Teléfono</dt><dd>{{ datos.telefono }}</dd></div>
-                <div><dt>Continente</dt><dd>{{ datos.continente }}</dd></div>
+                <div v-if="loggedAccount.permissions.length"><dt>Permisos</dt><dd>{{ loggedAccount.permissions.join(', ') }}</dd></div>
             </dl>
-            <button type="button" @click="cerrarSesion">Cerrar sesión</button>
+
+            <section id="historial-compras" class="purchase-history" aria-labelledby="purchase-history-title">
+                <h2 id="purchase-history-title">Historial de compras</h2>
+                <p v-if="historyError" class="form-error" role="alert">{{ historyError }}</p>
+                <p v-else-if="!purchaseHistory.length" class="empty-history">Aún no tienes compras registradas.</p>
+                <article v-for="purchase in purchaseHistory" :key="purchase.id" class="purchase-card">
+                    <header>
+                        <strong>{{ formatDate(purchase.createdAt) }}</strong>
+                        <strong>{{ formatPrice(purchase.total) }}</strong>
+                    </header>
+                    <ul>
+                        <li v-for="item in purchase.items" :key="item.title">
+                            {{ item.title }} × {{ item.quantity }}
+                        </li>
+                    </ul>
+                </article>
+            </section>
+
+            <button type="button" class="logout-button" @click="cerrarSesion">Cerrar sesión</button>
         </section>
     </main>
 </template>
@@ -139,18 +194,28 @@ function cerrarSesion() {
 <style scoped>
 .account-page {
     display: grid;
-    min-height: calc(100vh - 68px);
-    padding: 32px 24px;
+    padding: 24px;
+    box-sizing: border-box;
     place-items: start center;
 }
 
 .account-panel {
     width: min(100%, 430px);
+    box-sizing: border-box;
     padding: 32px;
     color: #f5f4fb;
     background: #20202b;
     border: 1px solid #383846;
     border-radius: 15px;
+    text-align: left;
+}
+
+.auth-panel {
+    width: min(100%, 620px);
+}
+
+.account-panel-wide {
+    width: min(100%, 760px);
 }
 
 .eyebrow {
@@ -174,22 +239,56 @@ h1 {
     line-height: 1.5;
 }
 
-.login-form {
+.auth-modes {
     display: grid;
-    gap: 10px;
-    margin-top: 24px;
-}
-
-input {
-    box-sizing: border-box;
-    width: 100%;
-    padding: 11px 12px;
-    color: #f5f4fb;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 22px;
+    padding: 4px;
     background: #11111a;
     border: 1px solid #383846;
-    border-radius: 7px;
+    border-radius: 9px;
 }
 
+.auth-modes button {
+    margin: 0;
+    padding: 9px 10px;
+    color: #cbc9d7;
+    background: transparent;
+    border-radius: 6px;
+    font-size: 13px;
+}
+
+.auth-modes button.active {
+    color: #17111a;
+    background: #71e2ff;
+}
+
+.login-form {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 20px;
+}
+
+.form-field {
+    display: grid;
+    align-content: start;
+    gap: 6px;
+    min-width: 0;
+}
+
+.email-field,
+.password-field {
+    grid-column: 1 / -1;
+}
+
+.login-form .form-error,
+.login-form > button {
+    grid-column: 1 / -1;
+}
+
+input,
 select {
     box-sizing: border-box;
     width: 100%;
@@ -200,22 +299,9 @@ select {
     border-radius: 7px;
 }
 
-.birth-date {
-    display: grid;
-    gap: 10px;
-    margin: 0;
-    padding: 0;
-    border: 0;
-}
-
-.birth-date legend {
-    padding: 0;
-}
-
-.birth-selects {
-    display: grid;
-    grid-template-columns: 1fr 1.5fr 1fr;
-    gap: 8px;
+.form-error {
+    color: #ff9dbf;
+    font-size: 13px;
 }
 
 .profile-data {
@@ -228,8 +314,8 @@ select {
     display: flex;
     justify-content: space-between;
     gap: 16px;
-    border-bottom: 1px solid #383846;
     padding-bottom: 8px;
+    border-bottom: 1px solid #383846;
 }
 
 .profile-data dt {
@@ -241,6 +327,45 @@ select {
     text-align: right;
 }
 
+.purchase-history {
+    margin-top: 28px;
+}
+
+.purchase-history h2 {
+    margin: 0 0 14px;
+    font-size: 20px;
+}
+
+.empty-history {
+    color: #a7a5b5;
+    font-size: 14px;
+}
+
+.purchase-card {
+    margin-top: 10px;
+    padding: 14px 16px;
+    background: #11111a;
+    border: 1px solid #383846;
+    border-radius: 9px;
+}
+
+.purchase-card header {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    color: #71e2ff;
+    font-size: 13px;
+}
+
+.purchase-card ul {
+    display: grid;
+    gap: 5px;
+    margin: 12px 0 0;
+    padding-left: 18px;
+    color: #cbc9d7;
+    font-size: 13px;
+}
+
 button {
     margin-top: 12px;
     padding: 11px 16px;
@@ -250,5 +375,39 @@ button {
     border-radius: 7px;
     cursor: pointer;
     font-weight: 700;
+}
+
+button:disabled {
+    cursor: wait;
+    opacity: 0.65;
+}
+
+.logout-button {
+    margin-top: 24px;
+}
+
+@media (max-width: 560px) {
+    .account-page {
+        padding: 24px 14px;
+    }
+
+    .account-panel {
+        padding: 24px 18px;
+    }
+
+    .login-form {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .login-form .form-error,
+    .login-form > button {
+        grid-column: auto;
+    }
+
+    .profile-data div,
+    .purchase-card header {
+        flex-direction: column;
+        gap: 4px;
+    }
 }
 </style>

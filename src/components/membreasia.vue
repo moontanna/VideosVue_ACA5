@@ -1,37 +1,33 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { creators } from '../data/games'
+import { creatorPhotos, creators } from '../data/games'
+import { getCurrentAccount } from '../data/accounts'
+import { activateMembership as saveMembership, readActiveMemberships } from '../data/memberships'
+import PaymentCardForm from './PaymentCardForm.vue'
+import PaymentWindow from './PaymentWindow.vue'
 
-const activeMemberships = ref(readMemberships())
+const accountEmail = ref(getCurrentAccount()?.email ?? '')
+const activeMemberships = ref(accountEmail.value ? readActiveMemberships(accountEmail.value) : [])
 const selectedCreator = ref(creators[0] ?? '')
-const cardholder = ref('')
-const cardNumber = ref('')
-const expiry = ref('')
-const cvv = ref('')
+const paymentDetails = ref({ cardholder: '', cardNumber: '', expiry: '', cvv: '' })
 const paymentError = ref('')
-const isLoggedIn = ref(localStorage.getItem('cuenta-iniciada') === 'true')
+const isLoggedIn = ref(Boolean(accountEmail.value))
 
 const selectedMembershipIsActive = computed(() =>
   activeMemberships.value.includes(selectedCreator.value),
 )
-
-function readMemberships(): string[] {
-  try {
-    const savedMemberships = JSON.parse(localStorage.getItem('membresias-activas') ?? '[]')
-    return Array.isArray(savedMemberships)
-      ? savedMemberships.filter((creator): creator is string => typeof creator === 'string')
-      : []
-  } catch {
-    return []
-  }
-}
+const selectedCreatorPhoto = computed(() =>
+  creatorPhotos[selectedCreator.value] || '/logoPI_TW.png',
+)
 
 function updateLoginStatus() {
-  isLoggedIn.value = localStorage.getItem('cuenta-iniciada') === 'true'
+  accountEmail.value = getCurrentAccount()?.email ?? ''
+  isLoggedIn.value = Boolean(accountEmail.value)
+  updateMemberships()
 }
 
 function updateMemberships() {
-  activeMemberships.value = readMemberships()
+  activeMemberships.value = accountEmail.value ? readActiveMemberships(accountEmail.value) : []
 }
 
 function activateMembership() {
@@ -43,24 +39,20 @@ function activateMembership() {
     return
   }
 
-  if (
-    !cardholder.value.trim() ||
-    !cardNumber.value.trim() ||
-    !expiry.value.trim() ||
-    !cvv.value.trim()
-  ) {
+  if (Object.values(paymentDetails.value).some((value) => !value.trim())) {
     paymentError.value = 'Completa todos los datos de la tarjeta.'
     return
   }
 
-  const memberships = new Set(readMemberships())
-  memberships.add(selectedCreator.value)
-  localStorage.setItem('membresias-activas', JSON.stringify([...memberships]))
-  activeMemberships.value = [...memberships]
-  cardNumber.value = ''
-  expiry.value = ''
-  cvv.value = ''
-  window.dispatchEvent(new Event('membresia-actualizada'))
+  try {
+    activeMemberships.value = saveMembership(accountEmail.value, selectedCreator.value)
+    paymentDetails.value = { cardholder: '', cardNumber: '', expiry: '', cvv: '' }
+    window.dispatchEvent(new Event('cuenta-actualizada'))
+    window.dispatchEvent(new Event('membresia-actualizada'))
+  } catch (error) {
+    console.error('No se pudo activar la membresía.', error)
+    paymentError.value = 'No se pudo activar la membresía. Inténtalo de nuevo.'
+  }
 }
 
 onMounted(() => {
@@ -74,94 +66,52 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <main class="membership-page">
-    <section class="membership-panel">
-      <p class="eyebrow">MEMBRESÍAS POR CANAL</p>
-      <h1>Elige al creador que quieres apoyar</h1>
-      <p class="intro">Cada membresía desbloquea los videos exclusivos de un solo canal.</p>
+  <PaymentWindow
+    eyebrow="MEMBRESÍAS POR CANAL"
+    title="Elige al creador que quieres apoyar"
+    description="Cada membresía desbloquea los videos exclusivos de un solo canal."
+  >
+    <template #notice>
+      <p v-if="!isLoggedIn && !selectedMembershipIsActive" class="login-required">
+        Para activar una membresía necesitas tener una sesión iniciada.
+        <RouterLink :to="{ name: 'cuenta' }">Iniciar sesión</RouterLink>
+      </p>
+    </template>
 
+    <div class="creator-picker">
       <label for="creator">Canal</label>
       <select id="creator" v-model="selectedCreator">
         <option v-for="creator in creators" :key="creator" :value="creator">{{ creator }}</option>
       </select>
+      <div class="selected-creator">
+        <img :src="selectedCreatorPhoto" :alt="`Foto de ${selectedCreator}`">
+        <div>
+          <strong>{{ selectedCreator }}</strong>
+          <span>Canal seleccionado</span>
+        </div>
+      </div>
+    </div>
 
-      <template v-if="selectedMembershipIsActive">
-        <p class="active-message">Ya tienes activa la membresía de {{ selectedCreator }}.</p>
-        <RouterLink class="back-link" :to="{ name: 'home' }">Ver videos de {{ selectedCreator }}</RouterLink>
-      </template>
+    <template v-if="selectedMembershipIsActive">
+      <p class="active-message">Ya tienes activa la membresía de {{ selectedCreator }}.</p>
+      <RouterLink class="back-link" :to="{ name: 'home' }">Ver videos de {{ selectedCreator }}</RouterLink>
+    </template>
 
-      <template v-else>
-        <p v-if="!isLoggedIn" class="login-required">
-          Para activar una membresía necesitas tener una sesión iniciada.
-          <RouterLink :to="{ name: 'cuenta' }">Iniciar sesión</RouterLink>
-        </p>
-
-        <form class="payment-form" @submit.prevent="activateMembership">
-          <label for="cardholder">Nombre del titular</label>
-          <input id="cardholder" v-model="cardholder" type="text" autocomplete="cc-name" required>
-
-          <label for="card-number">Número de tarjeta</label>
-          <input
-            id="card-number"
-            v-model="cardNumber"
-            type="text"
-            autocomplete="cc-number"
-            placeholder="Número de la tarjeta"
-            required
-          >
-
-          <div class="payment-row">
-            <div>
-              <label for="expiry">Vencimiento</label>
-              <input id="expiry" v-model="expiry" type="text" placeholder="MM/AA" required>
-            </div>
-            <div>
-              <label for="cvv">CVV</label>
-              <input id="cvv" v-model="cvv" type="text" placeholder="***" required>
-            </div>
-          </div>
-
-          <p v-if="paymentError" class="payment-error" role="alert">{{ paymentError }}</p>
-          <button type="submit">Pagar membresía de {{ selectedCreator }}</button>
-        </form>
-    
-      </template>
-    </section>
-  </main>
+    <template v-else>
+      <PaymentCardForm
+        v-model:cardholder="paymentDetails.cardholder"
+        v-model:card-number="paymentDetails.cardNumber"
+        v-model:expiry="paymentDetails.expiry"
+        v-model:cvv="paymentDetails.cvv"
+        :error="paymentError"
+        :submit-label="`Pagar membresía de ${selectedCreator}`"
+        @submit="activateMembership"
+      />
+    </template>
+  </PaymentWindow>
 </template>
 
 <style scoped>
-.membership-page {
-  display: grid;
-  min-height: calc(100vh - 68px);
-  padding: 32px 24px;
-  place-items: start center;
-}
-
-.membership-panel {
-  width: min(100%, 470px);
-  padding: 32px;
-  color: #f5f4fb;
-  background: #20202b;
-  border: 1px solid #383846;
-  border-radius: 15px;
-}
-
-.eyebrow {
-  margin: 0 0 8px;
-  color: #71e2ff;
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 1.8px;
-}
-
-h1 {
-  margin: 0;
-  font-size: var(--heading-xl);
-  line-height: 1.15;
-}
-
-.intro,
 .active-message {
   margin-top: 10px;
   color: var(--muted);
@@ -169,13 +119,19 @@ h1 {
   line-height: 1.5;
 }
 
-label {
-  display: block;
-  margin-top: 18px;
+.creator-picker {
+  display: grid;
+  gap: 8px;
 }
 
-select,
-input {
+label {
+  display: block;
+  color: #dedce8;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+select {
   box-sizing: border-box;
   width: 100%;
   margin-top: 10px;
@@ -183,49 +139,46 @@ input {
   color: #f5f4fb;
   background: #11111a;
   border: 1px solid #383846;
-  border-radius: 7px;
+  border-radius: 8px;
 }
 
-.payment-form {
+.selected-creator {
   display: grid;
-  gap: 10px;
-  margin-top: 14px;
+  justify-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 12px;
+  background: rgba(113, 226, 255, 0.06);
+  border: 1px solid rgba(113, 226, 255, 0.16);
+  border-radius: 12px;
+  text-align: center;
 }
 
-.payment-form label {
-  margin-top: 0;
+.selected-creator img {
+  width: 104px;
+  height: 104px;
+  object-fit: cover;
+  border: 2px solid rgba(113, 226, 255, 0.65);
+  border-radius: 50%;
 }
 
-.payment-row {
+.selected-creator div {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
+  gap: 1px;
+  min-width: 0;
 }
 
-.payment-row div {
-  display: grid;
-  gap: 10px;
-}
-
-.payment-row input {
-  margin-top: 0;
-}
-
-button {
-  margin-top: 8px;
-  padding: 11px 16px;
-  color: #17111a;
-  background: #71e2ff;
-  border: 0;
-  border-radius: 7px;
-  cursor: pointer;
-  font-weight: 700;
-}
-
-.payment-error {
-  margin: 4px 0 0;
-  color: #ff9dbf;
+.selected-creator strong {
+  overflow: hidden;
+  color: #f5f4fb;
   font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.selected-creator span {
+  color: var(--muted);
+  font-size: 12px;
 }
 
 .login-required {
@@ -241,17 +194,5 @@ button {
 .login-required a,
 .back-link {
   color: #71e2ff;
-}
-
-.security-note {
-  margin-top: 16px;
-  color: #a7a5b5;
-  font-size: 12px;
-}
-
-@media (max-width: 600px) {
-  .membership-panel {
-    padding: 24px;
-  }
 }
 </style>
